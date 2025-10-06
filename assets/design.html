@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="generator" content=
+  "HTML Tidy for HTML5 for Linux version 5.7.45">
+  <meta charset="UTF-8">
+  <meta name="viewport" content=
+  "width=device-width, initial-scale=1.0">
+  <title>Particle Logo Morph</title>
+  <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+        .instructions {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #ffffff;
+            font-size: 16px;
+            text-align: center;
+            pointer-events: none;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+            transition: opacity 0.5s;
+        }
+        .emoji {
+            margin-top: 8px;
+            font-size: 28px;
+        }
+        .progress {
+            position: absolute;
+            top: 30px;
+            right: 30px;
+            color: #4a9eff;
+            font-family: monospace;
+            font-size: 14px;
+            background: rgba(0,0,0,0.5);
+            padding: 10px 15px;
+            border-radius: 8px;
+            backdrop-filter: blur(5px);
+        }
+  </style>
+</head>
+<body>
+  <div id="container"></div>
+  <div class="instructions" id="instructions">
+    <div>
+      Scroll to morph • Move mouse to interact
+    </div>
+    <div class="emoji">
+      🖱️
+    </div>
+  </div>
+  <div class="progress" id="progress">
+    Morph: 0%
+  </div>
+  <script src=
+  "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  
+  <script>
+
+        async function init() {
+            const container = document.getElementById('container');
+            const instructions = document.getElementById('instructions');
+            const progressEl = document.getElementById('progress');
+
+            let mouse = { x: 0, y: 0 };
+            let targetMouse = { x: 0, y: 0 };
+            let morphProgress = 0;
+
+            // Load JSON data
+            let contours;
+            try {
+                const response = await fetch('contour_points.json');
+                const jsonData = await response.json();
+                contours = jsonData.contours;
+                
+                // DEBUG: Log contour info
+                console.log('=== CONTOUR DEBUG INFO ===');
+                console.log('Total contours loaded:', contours.length);
+                console.log('Total points across all contours:', contours.reduce((sum, c) => sum + c.points.length, 0));
+                contours.forEach((c, i) => {
+                    console.log(`Contour ${i}: ${c.points.length} points, area: ${c.area}`);
+                });
+            } catch (error) {
+                progressEl.textContent = 'Error: Place contour_points.json in same folder';
+                console.error('JSON loading error:', error);
+                return;
+            }
+
+            // Color palette
+            const colors = [
+                0xc9a685, 0xb2987c, 0xb19478, 0xab8b6d,
+                0xa5856a, 0x9f7f66, 0x997963, 0x93735f
+            ];
+
+            const logoClusters = contours.map((contour, index) => ({
+                color: colors[index % colors.length],
+                points: contour.points
+            }));
+
+            // Scene setup
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a0a);
+
+            const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 8;
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            const particleCount = 350000;
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(particleCount * 3);
+            const colors_array = new Float32Array(particleCount * 3);
+            const spherePos = new Float32Array(particleCount * 3);
+            const logoPos = new Float32Array(particleCount * 3);
+
+            // Generate sphere positions
+            for (let i = 0; i < particleCount; i++) {
+                const phi = Math.acos(2 * Math.random() - 1);
+                const theta = Math.random() * Math.PI * 2;
+                const radius = 3.5;
+
+                spherePos[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+                spherePos[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+                spherePos[i * 3 + 2] = radius * Math.cos(phi);
+            }
+
+            // Convert logo coordinates to 3D positions
+            let particleIndex = 0;
+            const totalPoints = logoClusters.reduce((sum, cluster) => sum + cluster.points.length, 0);
+
+            logoClusters.forEach((cluster, clusterIdx) => {
+                const color = new THREE.Color(cluster.color);
+                const particlesPerPoint = 1;
+                const particlesNeeded = cluster.points.length * particlesPerPoint;
+                
+                const startIdx = particleIndex;
+                
+                cluster.points.forEach(point => {
+                    for (let j = 0; j < particlesPerPoint && particleIndex < particleCount; j++) {
+                        const x = (point[0] - 198.5) / 53.17;
+                        const y = -(point[1] - 188.5) / 53.17;
+                        const z = (Math.random() - 0.5) * 0.15;
+
+                        logoPos[particleIndex * 3] = x + (Math.random() - 0.5) * 0.02;
+                        logoPos[particleIndex * 3 + 1] = y + (Math.random() - 0.5) * 0.02;
+                        logoPos[particleIndex * 3 + 2] = z;
+
+                        colors_array[particleIndex * 3] = color.r;
+                        colors_array[particleIndex * 3 + 1] = color.g;
+                        colors_array[particleIndex * 3 + 2] = color.b;
+
+                        particleIndex++;
+                    }
+                });
+                
+                const endIdx = particleIndex;
+                console.log(`Cluster ${clusterIdx}: allocated ${endIdx - startIdx} particles for ${cluster.points.length} points`);
+            });
+
+            console.log(`Total particles used: ${particleIndex} / ${particleCount}`);
+
+            positions.set(spherePos);
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(colors_array, 3));
+
+            const material = new THREE.PointsMaterial({
+                size: 0.03,
+                transparent: true,
+                opacity: 0.85,
+                blending: THREE.AdditiveBlending,
+                vertexColors: true,
+                sizeAttenuation: true,
+            });
+
+            const particles = new THREE.Points(geometry, material);
+            scene.add(particles);
+
+            // Mouse interaction
+            window.addEventListener('mousemove', (e) => {
+                targetMouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                targetMouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            });
+
+            // Scroll to morph
+            window.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const delta = e.deltaY * 0.0008;
+                morphProgress = Math.max(0, Math.min(1, morphProgress + delta));
+                progressEl.textContent = `Morph: ${Math.round(morphProgress * 100)}%`;
+                instructions.style.opacity = morphProgress < 0.85 ? 1 : 0;
+            }, { passive: false });
+
+            // Animation loop
+            function animate() {
+                requestAnimationFrame(animate);
+
+                mouse.x += (targetMouse.x - mouse.x) * 0.05;
+                mouse.y += (targetMouse.y - mouse.y) * 0.05;
+
+                const pos = particles.geometry.attributes.position.array;
+                const mouse3D = new THREE.Vector3(mouse.x * 4, mouse.y * 4, 0);
+
+                const progress = morphProgress;
+                const eased = progress < 0.5
+                    ? 4 * Math.pow(progress, 3)
+                    : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+                for (let i = 0; i < particleCount; i++) {
+                    const i3 = i * 3;
+
+                    const targetX = spherePos[i3] * (1 - eased) + logoPos[i3] * eased;
+                    const targetY = spherePos[i3 + 1] * (1 - eased) + logoPos[i3 + 1] * eased;
+                    const targetZ = spherePos[i3 + 2] * (1 - eased) + logoPos[i3 + 2] * eased;
+                
+                    const particlePos = new THREE.Vector3(pos[i3], pos[i3 + 1], pos[i3 + 2]);
+  const dist = particlePos.distanceTo(mouse3D);
+
+  // Reduce mouse interaction when morphed
+  const morphFactor = 1 - (morphProgress * 0.9); // Reduces to 10% at full morph
+  const interactionRadius = 4.0 * morphFactor;
+  const forceMult = 1.5 * morphFactor;
+
+  if (dist < interactionRadius && morphFactor > 0.1) {
+    const force = (1 - dist / interactionRadius) * forceMult;
+    const dir = new THREE.Vector3()
+        .subVectors(particlePos, mouse3D)
+        .normalize()
+        .multiplyScalar(force);
+
+    pos[i3] = targetX + dir.x;
+    pos[i3 + 1] = targetY + dir.y;
+    pos[i3 + 2] = targetZ + dir.z;
+  } else {
+    pos[i3] += (targetX - pos[i3]) * 0.12;
+    pos[i3 + 1] += (targetY - pos[i3 + 1]) * 0.12;
+    pos[i3 + 2] += (targetZ - pos[i3 + 2]) * 0.12;
+  }
+                }
+
+                particles.geometry.attributes.position.needsUpdate = true;
+                
+                // Stop rotation at 100% morph
+                if (morphProgress < 0.99) {
+                    particles.rotation.y += 0.002 * (1 - morphProgress * 0.8);
+                }
+
+                renderer.render(scene, camera);
+            }
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            animate();
+        }
+
+        init();
+  </script>
+</body>
+</html>
